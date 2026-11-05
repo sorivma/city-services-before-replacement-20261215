@@ -25,7 +25,7 @@ sealed interface RequestStatus {
     }
 }
 
-enum class RequestOrigin { SERVER, LEGACY }
+enum class RequestOrigin { SERVER, LEGACY, ARCHIVED }
 
 data class Request(
     val id: Long,
@@ -48,7 +48,8 @@ data class LocalOperation(
     val draft: RequestDraft,
     val createdAt: Instant,
     val state: OperationState,
-    val serverId: Long? = null
+    val serverId: Long? = null,
+    val sessionGeneration: Long = 0
 )
 
 data class Notification(
