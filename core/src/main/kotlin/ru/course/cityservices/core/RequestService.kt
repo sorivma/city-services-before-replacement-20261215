@@ -106,28 +106,33 @@ class RequestService(
             currentCoroutineContext().ensureActive()
             api.create(ownerId, draft)
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) { recordUnknown(session, operation) }
+            finish(session, operation, null)
             throw cancelled
         } catch (_: Exception) {
-            currentCoroutineContext().ensureActive()
-            return recordUnknown(session, operation)
+            null
         }
-        if (response.ownerId != ownerId || response.origin != RequestOrigin.SERVER) {
-            return recordUnknown(session, operation)
-        }
-        var result: SubmitResult = SubmitResult.SessionExpired
-        sessions.applyIfCurrent(session) {
-            result = confirm(requests, operation.operationId, response)
-        }
+        val result = finish(session, operation, response)
+        currentCoroutineContext().ensureActive()
         if (result is SubmitResult.Confirmed) analytics.record("request_created")
         return result
     }
 
-    private suspend fun recordUnknown(session: Session, operation: LocalOperation): SubmitResult {
-        val current = sessions.applyIfCurrent(session) {
-            // При отказе записи в журнале сохранится IN_FLIGHT до следующего входа.
-            attempt { requests.markUnknown(operation.ownerId, operation.operationId) }
+    // Закрытие экрана не должно прерывать запись результата уже начатой отправки.
+    private suspend fun finish(
+        session: Session,
+        operation: LocalOperation,
+        response: Request?
+    ): SubmitResult = withContext(NonCancellable) {
+        var result: SubmitResult = SubmitResult.SessionExpired
+        sessions.applyIfCurrent(session) {
+            result = if (response?.ownerId == operation.ownerId && response.origin == RequestOrigin.SERVER) {
+                confirm(requests, operation.operationId, response)
+            } else {
+                // При отказе записи в журнале сохранится IN_FLIGHT до следующего входа.
+                attempt { requests.markUnknown(operation.ownerId, operation.operationId) }
+                SubmitResult.OutcomeUnknown
+            }
         }
-        return if (current) SubmitResult.OutcomeUnknown else SubmitResult.SessionExpired
+        result
     }
 }
