@@ -16,6 +16,10 @@ class RequestRulesTest {
         assertNotNull(RequestValidator.validateComment("яма"))
     }
 
+    @Test
+    fun `комментарий из десяти символов принимается`() {
+        assertNull(RequestValidator.validateComment("0123456789"))
+    }
 
 
 
