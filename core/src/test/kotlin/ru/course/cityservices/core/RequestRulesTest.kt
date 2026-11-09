@@ -11,6 +11,10 @@ class RequestRulesTest {
         assertEquals("Комментарий не заполнен", RequestValidator.validateComment("   "))
     }
 
+    @Test
+    fun `короткий комментарий отклоняется`() {
+        assertNotNull(RequestValidator.validateComment("яма"))
+    }
 
 
 
