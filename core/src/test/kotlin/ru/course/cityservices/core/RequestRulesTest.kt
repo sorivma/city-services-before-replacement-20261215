@@ -21,6 +21,10 @@ class RequestRulesTest {
         assertNull(RequestValidator.validateComment("0123456789"))
     }
 
+    @Test
+    fun `пустой адрес отклоняется`() {
+        assertEquals("Адрес не заполнен", RequestValidator.validateAddress(" "))
+    }
 
 
 
