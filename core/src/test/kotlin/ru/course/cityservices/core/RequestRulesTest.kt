@@ -26,6 +26,13 @@ class RequestRulesTest {
         assertEquals("Адрес не заполнен", RequestValidator.validateAddress(" "))
     }
 
+    @Test
+    fun `полная проверка возвращает обе ошибки`() {
+        assertEquals(
+            listOf("Комментарий не заполнен", "Адрес не заполнен"),
+            RequestValidator.validate("", "")
+        )
+    }
 
 
 }
