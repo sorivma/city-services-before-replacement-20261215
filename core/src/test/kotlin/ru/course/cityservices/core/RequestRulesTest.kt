@@ -34,5 +34,10 @@ class RequestRulesTest {
         )
     }
 
+    @Test
+    fun `известные статусы распознаются в исходном порядке`() {
+        val titles = listOf("Создана", "Принята", "В работе", "Выполнена")
+        assertEquals(RequestStatus.Known.entries, titles.map(RequestStatus::parse))
+    }
 
 }
