@@ -40,4 +40,8 @@ class RequestRulesTest {
         assertEquals(RequestStatus.Known.entries, titles.map(RequestStatus::parse))
     }
 
+    @Test
+    fun `неизвестный статус сохраняется без потери исходной строки`() {
+        assertEquals(RequestStatus.Unknown("Закрыта"), RequestStatus.parse("Закрыта"))
+    }
 }
