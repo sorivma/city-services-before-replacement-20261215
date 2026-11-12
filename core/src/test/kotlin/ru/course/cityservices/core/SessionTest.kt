@@ -44,6 +44,19 @@ class SessionTest {
         assertEquals(user, env.savedUser)
     }
 
+    @Test
+    fun `запоздалый ответ входа не открывает сессию после выхода`() = runTest {
+        env.savedUser = null
+        val answer = CompletableDeferred<AuthResult>()
+        env.authenticate = { answer.await() }
+        val login = async { sessions.login("test", "test") }
+        runCurrent()
+        assertNull(sessions.logout())
+        answer.complete(AuthResult.Success(user))
+        assertNotNull(login.await())
+        assertNull(sessions.session.value)
+        assertNull(env.savedUser)
+    }
 
 
 
