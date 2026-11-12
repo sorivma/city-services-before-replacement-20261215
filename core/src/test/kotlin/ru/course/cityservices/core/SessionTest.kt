@@ -58,6 +58,15 @@ class SessionTest {
         assertNull(env.savedUser)
     }
 
+    @Test
+    fun `отказ очистки блокирует сессию и сообщает об ошибке`() = runTest {
+        env.open()
+        env.onClear = { throw IOException() }
+        assertNotNull(sessions.logout())
+        assertNull(sessions.session.value)
+        sessions.restore()
+        assertNull(sessions.session.value)
+    }
 
 
 
