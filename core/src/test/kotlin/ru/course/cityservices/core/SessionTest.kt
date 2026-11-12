@@ -30,6 +30,19 @@ class SessionTest {
         assertNull(sessions.session.value)
     }
 
+    @Test
+    fun `вход публикуется только после сохранения сессии`() = runTest {
+        env.savedUser = null
+        val saved = CompletableDeferred<Unit>()
+        env.onSave = { saved.await() }
+        val login = async { sessions.login("test", "test") }
+        runCurrent()
+        assertNull(sessions.session.value)
+        saved.complete(Unit)
+        assertNull(login.await())
+        assertEquals(user, sessions.session.value?.user)
+        assertEquals(user, env.savedUser)
+    }
 
 
 
