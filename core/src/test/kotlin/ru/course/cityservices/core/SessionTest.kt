@@ -68,6 +68,21 @@ class SessionTest {
         assertNull(sessions.session.value)
     }
 
+    @Test
+    fun `после повторного входа того же пользователя старый ответ сверки отклоняется`() = runTest {
+        val old = env.open()
+        val answer = CompletableDeferred<List<Request>>()
+        env.onFetch = { answer.await() }
+        val refresh = async { service.refresh(old) }
+        runCurrent()
+        assertEquals(1, env.fetches)
+        assertNull(sessions.logout())
+        assertNull(sessions.login("test", "test"))
+        assertNotEquals(old.generation, sessions.session.value?.generation)
+        answer.complete(listOf(request))
+        assertNotNull(refresh.await())
+        assertEquals(0, env.writes)
+    }
 
 
 
