@@ -84,6 +84,21 @@ class SessionTest {
         assertEquals(0, env.writes)
     }
 
+    @Test
+    fun `позднее подтверждение старой отправки не меняет журнал после выхода`() = runTest {
+        val old = env.open()
+        val answer = CompletableDeferred<Request>()
+        env.onCreate = { answer.await() }
+        val submission = async { service.submit(old, draft) }
+        runCurrent()
+        assertEquals(1, env.submissions)
+        sessions.logout()
+        sessions.login("test", "test")
+        answer.complete(request)
+        assertEquals(SubmitResult.SessionExpired, submission.await())
+        assertEquals(0, env.confirmations)
+        assertEquals(OperationState.OUTCOME_UNKNOWN, env.operations.value.single().state)
+    }
 
 
 }
