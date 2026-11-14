@@ -100,5 +100,22 @@ class SessionTest {
         assertEquals(OperationState.OUTCOME_UNKNOWN, env.operations.value.single().state)
     }
 
+    @Test
+    fun `выход ожидает завершения уже начатой локальной записи`() = runTest {
+        val session = env.open()
+        val saved = CompletableDeferred<Unit>()
+        env.onReconcile = { saved.await() }
+        val refresh = async { service.refresh(session) }
+        runCurrent()
+        val logout = async { sessions.logout() }
+        runCurrent()
+        assertFalse(logout.isCompleted)
+        assertEquals(session, sessions.session.value)
+        saved.complete(Unit)
+        assertNull(refresh.await())
+        assertNull(logout.await())
+        assertEquals(1, env.writes)
+        assertNull(sessions.session.value)
+    }
 
 }
