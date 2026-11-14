@@ -118,4 +118,15 @@ class SessionTest {
         assertNull(sessions.session.value)
     }
 
+    @Test
+    fun `старая сессия не получает уведомления и не меняет их`() = runTest {
+        val session = env.open()
+        val notice = Notification(1, user.id, request.id, "Статус изменился", time, false)
+        env.notices.value = listOf(notice)
+        assertEquals(listOf(notice), service.observeNotifications(session).first())
+        sessions.logout()
+        assertNotNull(service.markRead(session, notice.id))
+        assertTrue(service.observeNotifications(session).first().isEmpty())
+        assertEquals(listOf(notice), env.notices.value)
+    }
 }
