@@ -55,6 +55,19 @@ class RefreshTest {
         assertEquals(1, env.writes)
     }
 
+    @Test
+    fun `одновременные сверки применяются по очереди`() = runTest {
+        val session = env.open()
+        val answer = CompletableDeferred<List<Request>>()
+        env.onFetch = { answer.await() }
+        repeat(2) { launch { service.refresh(session) } }
+        runCurrent()
+        assertEquals(1, env.fetches)
+        answer.complete(listOf(request))
+        runCurrent()
+        assertEquals(2, env.fetches)
+        assertEquals(2, env.writes)
+    }
 
 
 }
