@@ -69,5 +69,22 @@ class RefreshTest {
         assertEquals(2, env.writes)
     }
 
+    @Test
+    fun `ошибка API не останавливает следующие сверки`() = runTest {
+        val active = MutableStateFlow(true)
+        val results = mutableListOf<String?>()
+        env.open()
+        env.onFetch = { throw IOException() }
+        backgroundScope.launch { coordinator.run(active) { _, error -> results.add(error) } }
+        runCurrent()
+        assertNotNull(results.single())
+        assertEquals(0, env.writes)
+        env.onFetch = { listOf(request) }
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(2, results.size)
+        assertNull(results.last())
+        assertEquals(1, env.writes)
+    }
 
 }
