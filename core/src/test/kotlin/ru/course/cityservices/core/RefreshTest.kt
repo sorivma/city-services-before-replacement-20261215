@@ -87,4 +87,10 @@ class RefreshTest {
         assertEquals(1, env.writes)
     }
 
+    @Test
+    fun `ответ с чужими данными не попадает в хранилище`() = runTest {
+        env.onFetch = { listOf(request, request.copy(ownerId = user.id + 1)) }
+        assertNotNull(service.refresh(env.open()))
+        assertEquals(0, env.writes)
+    }
 }
