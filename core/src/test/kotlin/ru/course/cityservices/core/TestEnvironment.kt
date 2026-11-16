@@ -23,7 +23,7 @@ internal class TestEnvironment : SessionStore, RequestsApi, RequestsRepository {
     var onFetch: suspend () -> List<Request> = { listOf(request) }
     var onAttempt: () -> Unit = {}
     var onUnknown: () -> Unit = {}
-    var onConfirm: () -> Unit = {}
+    var onConfirm: suspend () -> Unit = {}
     var onReconcile: suspend () -> Unit = {}
     var onTrack: (String) -> Unit = {}
     val operations = MutableStateFlow(emptyList<LocalOperation>())
