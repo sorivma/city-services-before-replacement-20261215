@@ -29,6 +29,12 @@ class SubmissionTest {
         assertEquals(0, env.submissions)
     }
 
+    @Test
+    fun `ошибка журнала останавливает отправку до вызова API`() = runTest {
+        env.onAttempt = { throw IOException() }
+        assertEquals(SubmitResult.NotSent, service.submit(env.open(), draft))
+        assertEquals(0, env.submissions)
+    }
 
 
 
