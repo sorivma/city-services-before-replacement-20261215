@@ -36,6 +36,22 @@ class SubmissionTest {
         assertEquals(0, env.submissions)
     }
 
+    @Test
+    fun `потеря ответа не создаёт локальную заявку и не вызывает автоматический повтор`() = runTest {
+        val session = env.open()
+        env.onCreate = { throw IOException() }
+        assertEquals(SubmitResult.OutcomeUnknown, service.submit(session, draft))
+        val operation = env.operations.value.single()
+        assertEquals(OperationState.OUTCOME_UNKNOWN, operation.state)
+        assertEquals(session.generation, operation.sessionGeneration)
+        assertEquals(time, operation.createdAt)
+        assertNull(operation.serverId)
+        assertTrue(env.history.value.isEmpty())
+        assertNull(service.refresh(session))
+        assertEquals(listOf(request), env.history.value)
+        assertEquals(operation, env.operations.value.single())
+        assertEquals(1, env.submissions)
+    }
 
 
 
