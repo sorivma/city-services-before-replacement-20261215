@@ -71,6 +71,18 @@ class SubmissionTest {
         assertEquals(OperationState.CONFIRMED, second.state)
     }
 
+    @Test
+    fun `ошибка записи исхода оставляет попытку для восстановления при входе`() = runTest {
+        val session = env.open()
+        env.onCreate = { throw IOException() }
+        env.onUnknown = { throw IOException() }
+        assertEquals(SubmitResult.OutcomeUnknown, service.submit(session, draft))
+        assertEquals(OperationState.IN_FLIGHT, env.operations.value.single().state)
+        env.sessions.logout()
+        env.sessions.login("test", "test")
+        assertEquals(OperationState.OUTCOME_UNKNOWN, env.operations.value.single().state)
+        assertEquals(1, env.submissions)
+    }
 
 
 
