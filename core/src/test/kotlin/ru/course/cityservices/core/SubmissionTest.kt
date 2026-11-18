@@ -53,6 +53,23 @@ class SubmissionTest {
         assertEquals(1, env.submissions)
     }
 
+    @Test
+    fun `новая отправка после сбоя требует решения пользователя и получает другой номер попытки`() = runTest {
+        val session = env.open()
+        env.onCreate = { throw IOException() }
+        service.submit(session, draft)
+        val repeated = draft.copy(comment = "  ${draft.comment} ")
+        assertEquals(SubmitResult.DuplicateWarning, service.submit(session, repeated))
+        assertEquals(1, env.submissions)
+        env.onCreate = { request }
+        val result = service.submit(session, repeated, allowDuplicate = true)
+        assertEquals(SubmitResult.Confirmed(request.id), result)
+        assertEquals(2, env.submissions)
+        val (first, second) = env.operations.value
+        assertNotEquals(first.operationId, second.operationId)
+        assertEquals(OperationState.OUTCOME_UNKNOWN, first.state)
+        assertEquals(OperationState.CONFIRMED, second.state)
+    }
 
 
 
