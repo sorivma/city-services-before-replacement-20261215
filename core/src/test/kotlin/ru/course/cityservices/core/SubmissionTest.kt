@@ -84,6 +84,20 @@ class SubmissionTest {
         assertEquals(1, env.submissions)
     }
 
+    @Test
+    fun `после отказа записи подтверждения сверка повторяет только локальную запись`() = runTest {
+        val session = env.open()
+        env.onConfirm = { throw IOException() }
+        val result = service.submit(session, draft)
+        assertEquals(SubmitResult.ConfirmedWithLocalError(request.id), result)
+        assertEquals(SubmitResult.DuplicateWarning, service.submit(session, draft))
+        env.onConfirm = {}
+        assertNull(service.refresh(session))
+        assertNull(service.refresh(session))
+        assertEquals(1, env.submissions)
+        assertEquals(2, env.confirmations)
+        assertEquals(request.id, env.operations.value.single().serverId)
+    }
 
 
 
