@@ -99,6 +99,14 @@ class SubmissionTest {
         assertEquals(request.id, env.operations.value.single().serverId)
     }
 
+    @Test
+    fun `ошибка аналитики не меняет подтверждение и не создаёт копию`() = runTest {
+        env.onTrack = { error("Журнал аналитики недоступен") }
+        val result = service.submit(env.open(), draft)
+        assertEquals(SubmitResult.Confirmed(request.id), result)
+        assertEquals(listOf(request), env.history.value)
+        assertEquals(1, env.submissions)
+    }
 
 
 
