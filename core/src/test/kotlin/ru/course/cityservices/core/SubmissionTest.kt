@@ -108,6 +108,22 @@ class SubmissionTest {
         assertEquals(1, env.submissions)
     }
 
+    @Test
+    fun `двойное нажатие при отправке даёт один вызов API`() = runTest {
+        val session = env.open()
+        val started = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Request>()
+        env.onCreate = {
+            started.complete(Unit)
+            answer.await()
+        }
+        val first = async { service.submit(session, draft) }
+        started.await()
+        assertEquals(SubmitResult.Busy, service.submit(session, draft))
+        answer.complete(request)
+        assertEquals(SubmitResult.Confirmed(request.id), first.await())
+        assertEquals(1, env.submissions)
+    }
 
 
 
