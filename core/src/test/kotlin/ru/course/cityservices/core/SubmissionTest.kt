@@ -154,4 +154,11 @@ class SubmissionTest {
         assertEquals(0, env.confirmations)
     }
 
+    @Test
+    fun `подтверждение с чужим владельцем не попадает в базу`() = runTest {
+        env.onCreate = { request.copy(ownerId = user.id + 1) }
+        assertEquals(SubmitResult.OutcomeUnknown, service.submit(env.open(), draft))
+        assertTrue(env.history.value.isEmpty())
+        assertEquals(0, env.confirmations)
+    }
 }
