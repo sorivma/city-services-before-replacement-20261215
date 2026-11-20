@@ -138,5 +138,20 @@ class SubmissionTest {
         assertEquals(SubmitResult.DuplicateWarning, service.submit(session, draft))
     }
 
+    @Test
+    fun `отмена корутины во время запроса сохраняет неопределённый исход`() = runTest {
+        val session = env.open()
+        val started = CompletableDeferred<Unit>()
+        env.onCreate = {
+            started.complete(Unit)
+            awaitCancellation()
+        }
+        val job = launch { service.submit(session, draft) }
+        started.await()
+        job.cancelAndJoin()
+        assertTrue(job.isCancelled)
+        assertEquals(OperationState.OUTCOME_UNKNOWN, env.operations.value.single().state)
+        assertEquals(0, env.confirmations)
+    }
 
 }
