@@ -125,6 +125,18 @@ class SubmissionTest {
         assertEquals(1, env.submissions)
     }
 
+    @Test
+    fun `отмена не превращается в сетевую ошибку и снимает блокировку`() = runTest {
+        val session = env.open()
+        env.onCreate = { throw CancellationException() }
+        try {
+            service.submit(session, draft)
+            fail("Ожидалась отмена операции")
+        } catch (_: CancellationException) {
+            assertEquals(OperationState.OUTCOME_UNKNOWN, env.operations.value.single().state)
+        }
+        assertEquals(SubmitResult.DuplicateWarning, service.submit(session, draft))
+    }
 
 
 }
