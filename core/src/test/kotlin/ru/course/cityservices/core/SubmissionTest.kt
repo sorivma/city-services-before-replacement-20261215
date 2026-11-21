@@ -184,4 +184,16 @@ class SubmissionTest {
         assertEquals(request.id, operation.serverId)
     }
 
+    @Test
+    fun `при одновременной отмене и ошибке сети журнал сохраняет неизвестный исход`() = runTest {
+        val session = env.open()
+        env.onCreate = {
+            currentCoroutineContext().cancel()
+            throw IOException()
+        }
+        val job = launch { service.submit(session, draft) }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals(OperationState.OUTCOME_UNKNOWN, env.operations.value.single().state)
+    }
 }
