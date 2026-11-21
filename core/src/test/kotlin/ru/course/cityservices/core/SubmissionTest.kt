@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -161,4 +163,25 @@ class SubmissionTest {
         assertTrue(env.history.value.isEmpty())
         assertEquals(0, env.confirmations)
     }
+
+    @Test
+    fun `при закрытии экрана во время записи сохраняется уже полученный номер`() = runTest {
+        val session = env.open()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        env.onConfirm = {
+            started.complete(Unit)
+            release.await()
+        }
+        val job = launch { service.submit(session, draft) }
+        started.await()
+        job.cancel()
+        release.complete(Unit)
+        job.join()
+        assertTrue(job.isCancelled)
+        val operation = env.operations.value.single()
+        assertEquals(OperationState.CONFIRMED, operation.state)
+        assertEquals(request.id, operation.serverId)
+    }
+
 }
