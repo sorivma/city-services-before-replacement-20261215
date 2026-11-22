@@ -1,15 +1,15 @@
 package ru.course.cityservices.analytic
 
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Аналитика пишет в android.util.Log, которого  не существует на JVM: тест падает с «Method d in android.util.Log not mocked».
-// Компонент, зависящий от платформы, нельзя проверить юнит-тестом без обертки/интерфейса
 class AnalyticsTrackerTest {
-
     @Test
-    fun `событие успешно записывается`() {
-        val tracker = AnalyticsTracker()
-
-        tracker.track(event = "test_event")
+    fun `приёмник получает каждое событие один раз и в исходном порядке`() {
+        val events = mutableListOf<String>()
+        val tracker = AnalyticsTracker { events.add(it) }
+        tracker.track("login_success")
+        tracker.track("logout")
+        assertEquals(listOf("login_success", "logout"), events)
     }
 }
