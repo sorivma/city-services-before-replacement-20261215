@@ -1,54 +1,44 @@
 package ru.course.cityservices.network
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.course.cityservices.core.AuthResult
+import ru.course.cityservices.core.RequestDraft
+import ru.course.cityservices.core.RequestStatus
+import ru.course.cityservices.core.User
+import ru.course.cityservices.data.CityApiAdapter
 import java.io.IOException
 
-// 1. Тесты делят один экземпляр FakeApi и зависят от общего счётчика вызовов:
-//    «пятая заявка падает» проходит только если перед ним выполнено ровно
-//    четыре createRequest. Запуск этого теста одного - падение.
-// 2. Порядок выполнения тестов в JUnit не гарантирован: любой другой тест,
-//    тронувший счетчик, ломает ожидания.
-// 3. runBlocking с реальными задержками: набор выполняется несколько секунд.
 class FakeApiTest {
+    private val api = CityApiAdapter(FakeApi())
+    private val draft = RequestDraft(1, "Просим убрать снег.", "ул. Ленина, 12")
 
     @Test
-    fun `четыре заявки подряд создаются успешно`() = runBlocking {
-        repeat(times = 4) { i ->
-            val created = api.createRequest(
-                userId = 1L,
-                serviceId = 1L,
-                comment = "Заявка номер ${i + 1}",
-                address = "ул. Ленина, 12",
-            )
-            assertEquals("Создана", created.status)
-        }
+    fun `четыре заявки подряд получают разные номера`() = runTest {
+        val requests = List(4) { api.create(1, draft) }
+        assertEquals(4, requests.distinctBy { it.id }.size)
+        assertTrue(requests.all { it.status == RequestStatus.Known.CREATED })
     }
 
     @Test
-    fun `пятая заявка падает с тайм-аутом`() = runBlocking {
-        // Предположение: перед этим тестом уже выполнено ровно четыре создания
-        try {
-            api.createRequest(
-                userId = 1L,
-                serviceId = 1L,
-                comment = "Пятая заявка",
-                address = "ул. Ленина, 12",
-            )
-            throw AssertionError("Ожидался IOException, но заявка создалась")
-        } catch (expected: IOException) {
-            // ожидаемо
-        }
+    fun `при потере пятого ответа сервер сохраняет заявку ровно один раз`() = runTest {
+        repeat(4) { api.create(1, draft) }
+        val fifth = draft.copy(comment = "Пятая заявка")
+        val error = runCatching { api.create(1, fifth) }.exceptionOrNull()
+        assertTrue(error is IOException)
+        assertEquals(1, api.fetch(1).count { it.comment == fifth.comment })
     }
 
     @Test
-    fun `каталог содержит восемь услуг`() = runBlocking {
-        assertEquals(8, api.getServices().size)
+    fun `каталог содержит восемь услуг`() = runTest {
+        assertEquals(8, api.loadServices().size)
     }
 
-    companion object {
-
-        private val api = FakeApi()
+    @Test
+    fun `адаптер сохраняет имя без пробелов по краям`() = runTest {
+        assertEquals(AuthResult.Success(User(1, "RUT", "RUT MIIT")), api.login(" RUT ", "RUT"))
+        assertTrue(api.login("RUT", "rut") is AuthResult.Rejected)
     }
 }
