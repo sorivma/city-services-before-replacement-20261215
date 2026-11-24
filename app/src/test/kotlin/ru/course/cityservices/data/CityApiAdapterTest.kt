@@ -37,4 +37,20 @@ class CityApiAdapterTest {
         assertTrue(error is IllegalStateException)
     }
 
+    @Test
+    fun `одновременно выполняется только один вызов API`() = runTest {
+        var activeCalls = 0
+        var peak = 0
+        val api = CityApiAdapter(object : CityApi by FakeApi() {
+            override suspend fun getServices(): List<ServiceResponse> {
+                activeCalls++
+                peak = maxOf(peak, activeCalls)
+                delay(1)
+                activeCalls--
+                return emptyList()
+            }
+        })
+        List(4) { async { api.loadServices() } }.awaitAll()
+        assertEquals(1, peak)
+    }
 }
