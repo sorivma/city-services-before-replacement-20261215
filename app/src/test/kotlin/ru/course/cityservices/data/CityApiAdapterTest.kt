@@ -28,5 +28,13 @@ class CityApiAdapterTest {
         assertEquals(expected, api.fetch(1).single())
     }
 
+    @Test
+    fun `адаптер отклоняет весь ответ с чужой заявкой`() = runTest {
+        val api = CityApiAdapter(object : CityApi by FakeApi() {
+            override suspend fun getRequests(userId: Long) = listOf(response, response.copy(userId = 2))
+        })
+        val error = runCatching { api.fetch(1) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+    }
 
 }
