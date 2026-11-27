@@ -10,7 +10,10 @@ import ru.course.cityservices.core.RequestsRepository
 import java.util.UUID
 import kotlin.time.Instant
 
-class RoomRequestsRepository(private val database: AppDatabase) : RequestsRepository {
+class RoomRequestsRepository(
+    private val database: AppDatabase,
+    private val demoServerStartedAt: Instant? = null,
+) : RequestsRepository {
     private val dao = database.requestDao()
 
     // Репозиторий и FakeApi живут в одном процессе. Новый FakeApi начинает нумерацию заново.
@@ -46,7 +49,7 @@ class RoomRequestsRepository(private val database: AppDatabase) : RequestsReposi
                 "Активная попытка отправки не найдена."
             }
             val previous = dao.findServerRequest(request.ownerId, request.id)
-            if (previous != null) archiveConfirmed(previous)
+            if (previous != null) archive(previous)
             dao.saveRequest(request.toEntity(serverRun, operationId))
         }
     }
@@ -63,7 +66,9 @@ class RoomRequestsRepository(private val database: AppDatabase) : RequestsReposi
                     previous == next -> continue
                     previous == null -> dao.saveRequest(next)
                     previous.serverRun != serverRun && !previous.hasSameTime(next) -> {
-                        archiveConfirmed(previous)
+                        if (previous.operationId != null || !isDemoRequest(request)) {
+                            archive(previous)
+                        }
                         dao.saveRequest(next.copy(operationId = null))
                     }
                     else -> {
@@ -80,11 +85,14 @@ class RoomRequestsRepository(private val database: AppDatabase) : RequestsReposi
     private fun RequestEntity.hasSameTime(other: RequestEntity) =
         createdSeconds == other.createdSeconds && createdNanos == other.createdNanos
 
-    // Сохраняем подтверждённую заявку под ключом её попытки.
-    // Данные демонстрационного каталога не создают новую копию при каждом запуске.
-    private suspend fun archiveConfirmed(previous: RequestEntity) {
-        val operationId = previous.operationId ?: return
-        dao.saveRequest(previous.copy(source = "ARCHIVED:$operationId"))
+    // Только начальные примеры FakeApi имеют дату до запуска демонстрационного сервера.
+    // Это правило отключено для других источников данных.
+    private fun isDemoRequest(request: Request) =
+        demoServerStartedAt != null && request.createdAt < demoServerStartedAt
+
+    private suspend fun archive(previous: RequestEntity) {
+        // У заявки, которую нашли при сверке после потери ответа, может не быть operationId.
+        dao.saveRequest(previous.copy(source = "ARCHIVED:${previous.serverRun}"))
     }
 
     private suspend fun notifyStatusChange(old: RequestEntity, next: RequestEntity, now: Instant) {
