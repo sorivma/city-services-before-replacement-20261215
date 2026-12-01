@@ -4,7 +4,10 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.map
 import ru.course.cityservices.analytic.AnalyticsTracker
@@ -30,24 +33,28 @@ class CityApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        val process = ProcessLifecycleOwner.get()
+        val active = process.lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+        process.lifecycleScope.launch {
+            container.coordinator.run(active) { owner, error ->
+                container.refreshResults.tryEmit(owner to error)
+            }
+        }
     }
 }
 
 class AppContainer(context: Context) {
     private val clock = Clock.System
-    private val startedAt = clock.now()
     private val api = CityApiAdapter(FakeApi())
-    private val store = RoomRequestsRepository(AppDatabase.open(context), demoServerStartedAt = startedAt)
+    private val store = RoomRequestsRepository(AppDatabase.open(context), demoServer = true)
     private val analytics = AnalyticsTracker()
     private val sessions = SessionManager(api, DataStoreSessionStore(context), store, analytics)
     private val requests = RequestService(sessions, api, store, analytics, clock)
-    private val coordinator = RefreshCoordinator(sessions, requests)
-    private val active = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map {
-        it.isAtLeast(Lifecycle.State.STARTED)
-    }
+    val coordinator = RefreshCoordinator(sessions, requests)
+    val refreshResults = MutableSharedFlow<Pair<Session, String?>>(extraBufferCapacity = 1)
 
     val sessionFactory = viewModelFactory {
-        initializer { SessionViewModel(sessions, coordinator, active) }
+        initializer { SessionViewModel(sessions, refreshResults) }
     }
 
     fun screenFactory(session: Session) = viewModelFactory {
