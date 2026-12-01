@@ -3,6 +3,8 @@ package ru.course.cityservices.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -20,6 +22,8 @@ import ru.course.cityservices.core.RequestStatus
 import ru.course.cityservices.core.Session
 import ru.course.cityservices.util.TimeFormat
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 data class RequestUiModel(
     val key: String,
@@ -53,16 +57,24 @@ class HistoryViewModel(
     private val markingError = MutableStateFlow<String?>(null)
     private val updating = MutableStateFlow(false)
 
+    private val minutes = flow {
+        while (true) {
+            emit(Unit)
+            delay(1.minutes)
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val ui = reload.flatMapLatest {
         combine(
             service.observeRequests(session),
             service.observeNotifications(session),
-            service.observeOperations(session)
-        ) { rows, notifications, operations ->
+            service.observeOperations(session),
+            minutes
+        ) { rows, notifications, operations, _ ->
             val now = clock.now()
             HistoryUiState(
-                requests = rows.map { it.toUiModel(TimeFormat.relative(it.createdAt, now)) },
+                requests = requestCards(rows, now),
                 notices = notifications.map {
                     NoticeUiModel(it.id, it.text, TimeFormat.relative(it.createdAt, now), it.isRead)
                 },
@@ -96,9 +108,22 @@ class HistoryViewModel(
             }
         }
     }
+}
 
-    private fun Request.toUiModel(time: String) = RequestUiModel(
-        key = "$origin/$id/$createdAt",
+internal fun requestCards(rows: List<Request>, now: Instant): List<RequestUiModel> {
+    // При повторном запуске FakeApi может выдать тот же номер в то же время.
+    // SQL упорядочивает такие записи по уникальному ключу архива.
+    val occurrences = mutableMapOf<String, Int>()
+    return rows.map { row ->
+        val key = "${row.origin}/${row.id}/${row.createdAt}"
+        val number = occurrences.getOrDefault(key, 0)
+        occurrences[key] = number + 1
+        row.toUiModel("$key/$number", TimeFormat.relative(row.createdAt, now))
+    }
+}
+
+private fun Request.toUiModel(key: String, time: String) = RequestUiModel(
+        key = key,
         heading = when (origin) {
             RequestOrigin.SERVER -> "Заявка №$id"
             RequestOrigin.LEGACY -> "Старая запись №$id"
@@ -110,4 +135,3 @@ class HistoryViewModel(
         status = status,
         archived = origin != RequestOrigin.SERVER
     )
-}
