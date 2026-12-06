@@ -1,82 +1,47 @@
 package ru.course.cityservices.ui.screen
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import ru.course.cityservices.state.AppState
-import ru.course.cityservices.util.TimeFormat
+import ru.course.cityservices.ui.HistoryUiState
 
 @Composable
-fun NotificationsScreen(onBack: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(all = 20.dp)
+fun NotificationsScreen(
+    state: HistoryUiState,
+    error: String?,
+    markRead: (Long) -> Unit,
+    onRetry: () -> Unit
+) {
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                modifier = Modifier.weight(weight = 1f),
-                text = "Уведомления",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            TextButton(onClick = onBack) {
-                Text(text = "Назад")
-            }
+        item { Text("Уведомления", style = MaterialTheme.typography.headlineMedium) }
+        if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (state.readError != null) item {
+            Text(state.readError, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = onRetry) { Text("Повторить") }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // mutableStateListOf замечает добавление/удаление, но не замечает
-        // изменение поля isRead у существующего элемента - поэтому счетчик
-        // непрочитанных на экране каталога после клика не обновится
-        val notifications = AppState.notifications
-
-        if (notifications.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(weight = 1f),
-                contentAlignment = Alignment.Center
+        if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
+        if (!state.loading && state.notices.isEmpty() && state.readError == null) item {
+            Text("Здесь появятся сообщения об изменении статуса заявки.")
+        }
+        items(state.notices, key = { it.id }) { notice ->
+            Surface(
+                shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
+                color = if (notice.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer
             ) {
-                Text(text = "Уведомлений пока нет")
-            }
-        } else {
-            LazyColumn(modifier = Modifier.weight(weight = 1f)) {
-                // Без key
-                items(items = notifications) { notification ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        onClick = { notification.isRead = true }
-                    ) {
-                        Column(modifier = Modifier.padding(all = 16.dp)) {
-                            Text(
-                                text = notification.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (notification.isRead) FontWeight.Normal else FontWeight.SemiBold
-                            )
-                            Text(
-                                text = TimeFormat.relative(instant = notification.createdAt),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(notice.text, fontWeight = if (notice.read) FontWeight.Normal else FontWeight.SemiBold)
+                    Text(notice.time, style = MaterialTheme.typography.bodySmall)
+                    if (!notice.read) TextButton(onClick = { markRead(notice.id) }) {
+                        Text("Отметить как прочитанное")
                     }
                 }
             }
