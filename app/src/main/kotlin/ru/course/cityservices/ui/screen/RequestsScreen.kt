@@ -71,7 +71,7 @@ fun RequestsScreen(state: HistoryUiState, refreshing: Boolean, error: String?, o
                 }
             }
             if (showAttempts && !archive) items(state.attempts, key = { it.id }) {
-                Text("${it.comment}\n${it.address} · ${it.time}", style = MaterialTheme.typography.bodyMedium)
+                Text("${it.comment}\n${it.address}, ${it.time}", style = MaterialTheme.typography.bodyMedium)
             }
             if (rows.isEmpty() && !state.loading && state.readError == null) item {
                 Text(if (filter == null) "Заявок пока нет." else "Заявок с таким статусом нет.")
