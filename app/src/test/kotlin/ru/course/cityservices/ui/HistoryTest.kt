@@ -22,4 +22,9 @@ class HistoryTest {
         assertEquals(cards.map { it.key }, requestCards(rows, now + 1.minutes).map { it.key })
     }
 
+    @Test
+    fun updateTheTimeForUnchangedRows() {
+        assertEquals("только что", requestCards(listOf(row), now).single().time)
+        assertEquals("2 мин назад", requestCards(listOf(row), now + 2.minutes).single().time)
+    }
 }
