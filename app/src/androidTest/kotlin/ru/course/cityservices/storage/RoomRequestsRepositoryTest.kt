@@ -80,6 +80,20 @@ class RoomRequestsRepositoryTest {
         assertTrue(repository.observeNotifications(1).first().isEmpty())
     }
 
+    @Test
+    fun isolateRequestsWithTheSameIdAndRejectMixedOwners() = runBlocking {
+        openDatabase()
+        val other = request.copy(ownerId = 2, address = "ул. Мира, 1")
+        repository.reconcile(1, listOf(request), now)
+        repository.reconcile(2, listOf(other), now)
+        val changed = request.copy(status = RequestStatus.Known.DONE)
+        val failure = runCatching { repository.reconcile(1, listOf(changed, other), now) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(listOf(request), repository.observeRequests(1).first())
+        assertEquals(listOf(other), repository.observeRequests(2).first())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+    }
 
 
 
