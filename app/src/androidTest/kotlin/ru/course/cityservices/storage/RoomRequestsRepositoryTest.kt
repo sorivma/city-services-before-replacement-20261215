@@ -1,0 +1,107 @@
+package ru.course.cityservices.storage
+
+import android.content.Context
+import android.database.sqlite.SQLiteException
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.course.cityservices.core.LocalOperation
+import ru.course.cityservices.core.OperationState
+import ru.course.cityservices.core.Request
+import ru.course.cityservices.core.RequestDraft
+import ru.course.cityservices.core.RequestOrigin
+import ru.course.cityservices.core.RequestStatus
+import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+@RunWith(AndroidJUnit4::class)
+class RoomRequestsRepositoryTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val name = "requests-${UUID.randomUUID()}.db"
+    private lateinit var database: AppDatabase
+    private lateinit var repository: RoomRequestsRepository
+    private val now = Instant.parse("2026-10-12T08:30:45.123456789Z")
+    private val request = Request(
+        id = 100_001L,
+        ownerId = 1L,
+        serviceId = 2L,
+        status = RequestStatus.Known.CREATED,
+        comment = "Фонарь не горит",
+        address = "ул. Мира, 12",
+        createdAt = now
+    )
+    private val attempt = LocalOperation(
+        operationId = "first",
+        ownerId = request.ownerId,
+        draft = RequestDraft(request.serviceId, request.comment, request.address),
+        createdAt = now,
+        state = OperationState.IN_FLIGHT,
+        sessionGeneration = 3L
+    )
+
+    private fun openDatabase() {
+        if (::database.isInitialized) database.close()
+        database = AppDatabase.open(context, name)
+        repository = RoomRequestsRepository(database)
+    }
+
+    @After
+    fun removeDatabase() {
+        if (::database.isInitialized) database.close()
+        context.deleteDatabase(name)
+    }
+
+    @Test
+    fun migrateRowsWithoutAssumingThatOldIdsCameFromTheServer() = runBlocking {
+        createVersionOne()
+        openDatabase()
+        val legacy = request.copy(
+            origin = RequestOrigin.LEGACY,
+            status = RequestStatus.Unknown("Уточняется"),
+            createdAt = Instant.fromEpochMilliseconds(-1)
+        )
+        assertEquals(listOf(legacy), repository.observeRequests(1).first())
+        val other = repository.observeRequests(2).first().single()
+        assertEquals(RequestOrigin.LEGACY, other.origin)
+        assertEquals(1_730_000_000_123L, other.id)
+        assertEquals(Instant.fromEpochMilliseconds(1_730_000_000_123L), other.createdAt)
+
+        repository.reconcile(1, listOf(request), now)
+        assertEquals(setOf(legacy, request), repository.observeRequests(1).first().toSet())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+    }
+
+
+
+
+
+
+
+
+    private fun createVersionOne() {
+        // Схема из AppDatabase_Impl исходной версии 6412dc2.
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+            db.execSQL(
+                """CREATE TABLE requests (
+                    id INTEGER NOT NULL, userId INTEGER NOT NULL, serviceId INTEGER NOT NULL,
+                    status TEXT NOT NULL, comment TEXT NOT NULL, address TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL, PRIMARY KEY(id))"""
+            )
+            db.execSQL(
+                """INSERT INTO requests VALUES
+                    (100001, 1, 2, 'Уточняется', 'Фонарь не горит', 'ул. Мира, 12', -1),
+                    (1730000000123, 2, 1, 'Создана', 'Снег на дороге', 'ул. Мира, 1', 1730000000123)"""
+            )
+            db.version = 1
+        }
+    }
+}
