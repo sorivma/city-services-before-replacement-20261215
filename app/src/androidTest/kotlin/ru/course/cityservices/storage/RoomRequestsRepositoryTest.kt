@@ -95,6 +95,35 @@ class RoomRequestsRepositoryTest {
         assertTrue(repository.observeNotifications(1).first().isEmpty())
     }
 
+    @Test
+    fun publishEditsWithoutChangingTheStatusOrRemovingMissingRows() = runBlocking {
+        openDatabase()
+        val first = request.copy(status = RequestStatus.Unknown("На проверке"))
+        val edited = first.copy(
+            serviceId = 7,
+            comment = "Машина перекрыла проезд",
+            address = "ул. Мира, 10",
+            createdAt = Instant.parse("2026-10-12T08:30:45.123456790Z")
+        )
+        repository.reconcile(1, listOf(first), now)
+        // Та же подписка должна получить изменения без повторного открытия экрана.
+        var initial = true
+        val updated = withTimeout(10.seconds) {
+            repository.observeRequests(1).first { rows ->
+                if (initial) {
+                    assertEquals(listOf(first), rows)
+                    initial = false
+                    repository.reconcile(1, listOf(edited), now)
+                    false
+                } else {
+                    rows == listOf(edited)
+                }
+            }
+        }
+        repository.reconcile(1, emptyList(), now)
+        assertEquals(updated, repository.observeRequests(1).first())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+    }
 
 
 
