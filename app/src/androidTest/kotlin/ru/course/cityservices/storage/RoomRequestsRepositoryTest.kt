@@ -125,6 +125,24 @@ class RoomRequestsRepositoryTest {
         assertTrue(repository.observeNotifications(1).first().isEmpty())
     }
 
+    @Test
+    fun notifyOncePerTransitionAndPersistReadStateForTheOwner() = runBlocking {
+        openDatabase()
+        val changed = request.copy(status = RequestStatus.Known.IN_PROGRESS)
+        repository.reconcile(1, listOf(request), now)
+        repeat(2) { repository.reconcile(1, listOf(changed), now) }
+
+        val message = repository.observeNotifications(1).first().single()
+        assertEquals(request.id, message.requestId)
+        assertEquals(now, message.createdAt)
+        assertFalse(message.isRead)
+        assertTrue(repository.observeNotifications(2).first().isEmpty())
+        repository.markRead(2, message.id)
+        assertEquals(message, repository.observeNotifications(1).first().single())
+        repository.markRead(1, message.id)
+        openDatabase()
+        assertEquals(message.copy(isRead = true), repository.observeNotifications(1).first().single())
+    }
 
 
 
