@@ -177,6 +177,20 @@ class RoomRequestsRepositoryTest {
         assertEquals(listOf(request), repository.observeRequests(1).first())
     }
 
+    @Test
+    fun rollBackConfirmationWhenRequestInsertFails() = runBlocking {
+        openDatabase()
+        repository.recordAttempt(attempt)
+        database.openHelper.writableDatabase.execSQL(
+            """CREATE TRIGGER reject_request BEFORE INSERT ON requests
+                BEGIN SELECT RAISE(ABORT, 'request rejected'); END"""
+        )
+        val failure = runCatching { repository.confirm(attempt.operationId, request) }.exceptionOrNull()
+
+        assertTrue(failure is SQLiteException)
+        assertEquals(listOf(attempt), repository.observeOperations(1).first())
+        assertTrue(repository.observeRequests(1).first().isEmpty())
+    }
 
 
     private fun createVersionOne() {
