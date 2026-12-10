@@ -144,6 +144,21 @@ class RoomRequestsRepositoryTest {
         assertEquals(message.copy(isRead = true), repository.observeNotifications(1).first().single())
     }
 
+    @Test
+    fun rollBackStatusWhenNotificationInsertFails() = runBlocking {
+        openDatabase()
+        repository.reconcile(1, listOf(request), now)
+        database.openHelper.writableDatabase.execSQL(
+            """CREATE TRIGGER reject_notification BEFORE INSERT ON notifications
+                BEGIN SELECT RAISE(ABORT, 'notification rejected'); END"""
+        )
+        val changed = request.copy(status = RequestStatus.Known.ACCEPTED)
+        val failure = runCatching { repository.reconcile(1, listOf(changed), now) }.exceptionOrNull()
+
+        assertTrue(failure is SQLiteException)
+        assertEquals(listOf(request), repository.observeRequests(1).first())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+    }
 
 
 
