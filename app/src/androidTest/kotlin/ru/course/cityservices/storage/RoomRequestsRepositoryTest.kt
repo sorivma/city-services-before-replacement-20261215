@@ -160,6 +160,22 @@ class RoomRequestsRepositoryTest {
         assertTrue(repository.observeNotifications(1).first().isEmpty())
     }
 
+    @Test
+    fun recoverOnlyTheOwnersPendingAttemptsWithoutCreatingRequests() = runBlocking {
+        openDatabase()
+        val other = attempt.copy(operationId = "second", ownerId = 2)
+        repository.recordAttempt(attempt)
+        repository.recordAttempt(other)
+        openDatabase()
+        repository.recoverOperations(1)
+        val unknown = attempt.copy(state = OperationState.OUTCOME_UNKNOWN)
+        assertEquals(listOf(unknown), repository.observeOperations(1).first())
+        assertEquals(listOf(other), repository.observeOperations(2).first())
+        assertTrue(repository.observeRequests(1).first().isEmpty())
+        repository.reconcile(1, listOf(request), now)
+        assertEquals(listOf(unknown), repository.observeOperations(1).first())
+        assertEquals(listOf(request), repository.observeRequests(1).first())
+    }
 
 
 
