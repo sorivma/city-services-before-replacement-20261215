@@ -192,6 +192,30 @@ class RoomRequestsRepositoryTest {
         assertTrue(repository.observeRequests(1).first().isEmpty())
     }
 
+    @Test
+    fun archiveThePriorRequestWhenTheServerReusesAnId() = runBlocking {
+        openDatabase()
+        repository.recordAttempt(attempt)
+        repository.confirm(attempt.operationId, request)
+        openDatabase()
+        val later = request.copy(comment = "Снова нет света", createdAt = now + 60.seconds)
+        val next = attempt.copy(
+            operationId = "next",
+            createdAt = later.createdAt,
+            draft = attempt.draft.copy(comment = later.comment)
+        )
+        repository.recordAttempt(next)
+        repository.confirm(next.operationId, later)
+        repository.recoverOperations(1)
+
+        val archived = request.copy(origin = RequestOrigin.ARCHIVED)
+        assertEquals(listOf(later, archived), repository.observeRequests(1).first())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+        val expected = listOf(next, attempt).map {
+            it.copy(state = OperationState.CONFIRMED, serverId = request.id)
+        }
+        assertEquals(expected.toSet(), repository.observeOperations(1).first().toSet())
+    }
 
     private fun createVersionOne() {
         // Схема из AppDatabase_Impl исходной версии 6412dc2.
