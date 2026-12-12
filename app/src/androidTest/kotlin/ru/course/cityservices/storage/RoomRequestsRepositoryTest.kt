@@ -241,6 +241,18 @@ class RoomRequestsRepositoryTest {
         assertEquals(unknown.toSet(), repository.observeOperations(1).first().toSet())
     }
 
+    @Test
+    fun replaceDemoExamplesWithoutSendingNotifications() = runBlocking {
+        openDatabase()
+        repository.reconcile(1, listOf(request), now)
+        openDatabase()
+        val sample = request.copy(status = RequestStatus.Known.DONE, createdAt = now + 60.seconds)
+        repository.reconcile(1, listOf(sample), now + 60.seconds)
+
+        assertEquals(listOf(sample), repository.observeRequests(1).first())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+        assertTrue(repository.observeOperations(1).first().isEmpty())
+    }
 
     private fun createVersionOne() {
         // Схема из AppDatabase_Impl исходной версии 6412dc2.
