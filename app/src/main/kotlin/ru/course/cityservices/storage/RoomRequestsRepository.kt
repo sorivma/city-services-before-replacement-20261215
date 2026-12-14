@@ -8,16 +8,18 @@ import ru.course.cityservices.core.Request
 import ru.course.cityservices.core.RequestOrigin
 import ru.course.cityservices.core.RequestsRepository
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 
 class RoomRequestsRepository(
     private val database: AppDatabase,
-    private val demoServerStartedAt: Instant? = null,
+    private val demoServer: Boolean = false,
 ) : RequestsRepository {
     private val dao = database.requestDao()
 
     // Репозиторий и FakeApi живут в одном процессе. Новый FakeApi начинает нумерацию заново.
-    private val serverRun = UUID.randomUUID().toString()
+    private val serverRun = if (demoServer) UUID.randomUUID().toString() else ""
+    private val ownersWithAttempts = ConcurrentHashMap.newKeySet<Long>()
 
     override fun observeRequests(ownerId: Long) =
         dao.observeRequests(ownerId).map { rows -> rows.map(RequestEntity::toRequest) }
@@ -37,6 +39,7 @@ class RoomRequestsRepository(
     override suspend fun recordAttempt(operation: LocalOperation) {
         require(operation.state == OperationState.IN_FLIGHT && operation.serverId == null)
         dao.insertOperation(operation.toEntity())
+        if (demoServer) ownersWithAttempts.add(operation.ownerId)
     }
 
     override suspend fun markUnknown(ownerId: Long, operationId: String) =
@@ -65,8 +68,10 @@ class RoomRequestsRepository(
                 when {
                     previous == next -> continue
                     previous == null -> dao.saveRequest(next)
-                    previous.serverRun != serverRun && !previous.hasSameTime(next) -> {
-                        if (previous.operationId != null || !isDemoRequest(request)) {
+                    demoServer && previous.serverRun != serverRun -> {
+                        // До первой попытки владельца FakeApi возвращает только примеры.
+                        // После попытки сохраняем прежнюю строку даже при потере ответа.
+                        if (previous.operationId != null || ownerId in ownersWithAttempts) {
                             archive(previous)
                         }
                         dao.saveRequest(next.copy(operationId = null))
@@ -82,17 +87,9 @@ class RoomRequestsRepository(
         }
     }
 
-    private fun RequestEntity.hasSameTime(other: RequestEntity) =
-        createdSeconds == other.createdSeconds && createdNanos == other.createdNanos
-
-    // Только начальные примеры FakeApi имеют дату до запуска демонстрационного сервера.
-    // Это правило отключено для других источников данных.
-    private fun isDemoRequest(request: Request) =
-        demoServerStartedAt != null && request.createdAt < demoServerStartedAt
-
     private suspend fun archive(previous: RequestEntity) {
         // У заявки, которую нашли при сверке после потери ответа, может не быть operationId.
-        dao.saveRequest(previous.copy(source = "ARCHIVED:${previous.serverRun}"))
+        dao.saveRequest(previous.copy(source = "ARCHIVED:${UUID.randomUUID()}"))
     }
 
     private suspend fun notifyStatusChange(old: RequestEntity, next: RequestEntity, now: Instant) {
