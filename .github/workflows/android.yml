@@ -1,0 +1,30 @@
+name: Проверка Android
+
+on:
+  pull_request:
+    branches: [develop, main, feature/architecture]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Сборка и тесты JVM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Установить платформу Android
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Проверить ядро и собрать оба APK
+        run: >
+          ./gradlew --no-daemon :core:test :app:testDebugUnitTest
+          :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Проверить схему Room
+        run: test -z "$(git status --porcelain -- app/schemas)"
