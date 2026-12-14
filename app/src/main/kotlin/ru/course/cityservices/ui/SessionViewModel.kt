@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import ru.course.cityservices.core.RefreshCoordinator
 import ru.course.cityservices.core.Session
 import ru.course.cityservices.core.SessionRepository
 
@@ -20,8 +19,7 @@ data class SessionUiState(
 
 class SessionViewModel(
     private val sessions: SessionRepository,
-    coordinator: RefreshCoordinator,
-    active: Flow<Boolean>
+    refreshResults: Flow<Pair<Session, String?>>
 ) : ViewModel() {
     val session = sessions.session
     private val state = MutableStateFlow(SessionUiState())
@@ -37,7 +35,7 @@ class SessionViewModel(
             }
         }
         viewModelScope.launch {
-            coordinator.run(active, ::reportRefresh)
+            refreshResults.collect { (owner, error) -> reportRefresh(owner, error) }
         }
     }
 
