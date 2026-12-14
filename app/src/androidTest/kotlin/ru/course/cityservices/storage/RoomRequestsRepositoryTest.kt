@@ -51,7 +51,7 @@ class RoomRequestsRepositoryTest {
     private fun openDatabase() {
         if (::database.isInitialized) database.close()
         database = AppDatabase.open(context, name)
-        repository = RoomRequestsRepository(database)
+        repository = RoomRequestsRepository(database, demoServer = true)
     }
 
     @After
@@ -215,6 +215,43 @@ class RoomRequestsRepositoryTest {
             it.copy(state = OperationState.CONFIRMED, serverId = request.id)
         }
         assertEquals(expected.toSet(), repository.observeOperations(1).first().toSet())
+    }
+
+    @Test
+    fun preserveBothRequestsAfterTwoLostResponses() = runBlocking {
+        openDatabase()
+        repository.recordAttempt(attempt)
+        repository.markUnknown(1, attempt.operationId)
+        repository.reconcile(1, listOf(request), now)
+
+        openDatabase()
+        val second = attempt.copy(operationId = "second")
+        repository.recordAttempt(second)
+        repository.markUnknown(1, second.operationId)
+        // Номер, время и текст совпадают. Новый процесс вернул другой статус.
+        val next = request.copy(status = RequestStatus.Known.ACCEPTED)
+        repository.reconcile(1, listOf(next), now)
+
+        val archived = request.copy(origin = RequestOrigin.ARCHIVED)
+        val rows = repository.observeRequests(1).first()
+        assertEquals(2, rows.size)
+        assertEquals(setOf(archived, next), rows.toSet())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+        val unknown = listOf(attempt, second).map { it.copy(state = OperationState.OUTCOME_UNKNOWN) }
+        assertEquals(unknown.toSet(), repository.observeOperations(1).first().toSet())
+    }
+
+    @Test
+    fun replaceDemoExamplesWithoutSendingNotifications() = runBlocking {
+        openDatabase()
+        repository.reconcile(1, listOf(request), now)
+        openDatabase()
+        val sample = request.copy(status = RequestStatus.Known.DONE, createdAt = now + 60.seconds)
+        repository.reconcile(1, listOf(sample), now + 60.seconds)
+
+        assertEquals(listOf(sample), repository.observeRequests(1).first())
+        assertTrue(repository.observeNotifications(1).first().isEmpty())
+        assertTrue(repository.observeOperations(1).first().isEmpty())
     }
 
     private fun createVersionOne() {
