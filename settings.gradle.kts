@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "city-services"
 
-include(":app")
+include(":app", ":core")
