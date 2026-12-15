@@ -1,26 +1,56 @@
 package ru.course.cityservices.storage
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import ru.course.cityservices.model.RequestResponse
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RequestDao {
+    @Query(
+        """SELECT * FROM requests WHERE ownerId = :ownerId
+           ORDER BY createdSeconds DESC, createdNanos DESC, id DESC, source"""
+    )
+    fun observeRequests(ownerId: Long): Flow<List<RequestEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(request: RequestResponse)
+    @Query("SELECT * FROM requests WHERE ownerId = :ownerId AND source = 'SERVER'")
+    suspend fun serverRequests(ownerId: Long): List<RequestEntity>
 
-    // История читается без фильтра по пользователю - на экран попадают заявки всех пользователей устройства
-    @Query(value = "SELECT * FROM requests ORDER BY createdAt DESC")
-    suspend fun all(): List<RequestResponse>
+    @Query("SELECT * FROM requests WHERE ownerId = :ownerId AND id = :id AND source = 'SERVER'")
+    suspend fun findServerRequest(ownerId: Long, id: Long): RequestEntity?
 
-    // Фильтр существует, но в приложении не используется
-    @Query(value = "SELECT * FROM requests WHERE userId = :userId ORDER BY createdAt DESC")
-    suspend fun forUser(userId: Long): List<RequestResponse>
+    @Upsert
+    suspend fun saveRequest(request: RequestEntity)
 
-    @Query(value = "DELETE FROM requests")
-    suspend fun clear()
+    @Query(
+        """SELECT * FROM operations WHERE ownerId = :ownerId
+           ORDER BY createdSeconds DESC, createdNanos DESC, operationId"""
+    )
+    fun observeOperations(ownerId: Long): Flow<List<OperationEntity>>
+
+    @Insert
+    suspend fun insertOperation(operation: OperationEntity)
+
+    @Query(
+        """UPDATE operations SET state = 'OUTCOME_UNKNOWN'
+           WHERE ownerId = :ownerId AND state = 'IN_FLIGHT'
+           AND (:operationId IS NULL OR operationId = :operationId)"""
+    )
+    suspend fun markUnknown(ownerId: Long, operationId: String?)
+
+    @Query(
+        """UPDATE operations SET state = 'CONFIRMED', serverId = :serverId
+           WHERE operationId = :operationId AND ownerId = :ownerId AND state = 'IN_FLIGHT'"""
+    )
+    suspend fun confirm(ownerId: Long, operationId: String, serverId: Long): Int
+
+    @Query("SELECT * FROM notifications WHERE ownerId = :ownerId ORDER BY id DESC")
+    fun observeNotifications(ownerId: Long): Flow<List<NotificationEntity>>
+
+    @Insert
+    suspend fun insertNotification(notification: NotificationEntity)
+
+    @Query("UPDATE notifications SET isRead = 1 WHERE ownerId = :ownerId AND id = :notificationId")
+    suspend fun markRead(ownerId: Long, notificationId: Long)
 }
